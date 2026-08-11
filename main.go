@@ -4,11 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"time"
 
 	"jsmap/internal/downloader"
+	"jsmap/internal/fetcher"
 )
 
 func main() {
@@ -17,6 +17,8 @@ func main() {
 		concurrency = flag.Int("c", 8, "Number of concurrent download workers")
 		recurse     = flag.Bool("r", true, "Recursively follow JS imports to discover more files")
 		timeout     = flag.Duration("t", 30*time.Second, "HTTP request timeout")
+		proxy       = flag.String("proxy", "", "Proxy URL (e.g. http://127.0.0.1:8080)")
+		insecure    = flag.Bool("k", false, "Skip TLS certificate verification (insecure)")
 		verbose     = flag.Bool("v", false, "Verbose logging (show every download)")
 	)
 	flag.Usage = func() {
@@ -35,7 +37,9 @@ Flags:
 Examples:
   jsmap https://example.com
   jsmap -o ./extracted -c 16 https://example.com/app.js
-  jsmap -r=false https://example.com           # don't follow JS imports
+  jsmap -r=false https://example.com                # don't follow JS imports
+  jsmap -proxy http://127.0.0.1:8080 https://...     # use HTTP proxy
+  jsmap -k https://self-signed.example.com/app.js    # skip TLS verify
 `)
 	}
 	flag.Parse()
@@ -46,15 +50,7 @@ Examples:
 	}
 	seedURL := flag.Arg(0)
 
-	client := &http.Client{
-		Timeout: *timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return fmt.Errorf("too many redirects")
-			}
-			return nil
-		},
-	}
+	client := fetcher.NewHTTPClient(*timeout, *proxy, *insecure)
 
 	cfg := downloader.Config{
 		Client:      client,
